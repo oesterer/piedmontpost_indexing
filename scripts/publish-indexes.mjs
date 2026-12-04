@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-import {ROOT,SITE_DIR,OUTPUT_DIR} from './paths.mjs';
+import {ROOT,SITE_DIR,OUTPUT_DIR,ARCHIVE_URL} from './paths.mjs';
 import {removeSidecars} from './remove-sidecars.mjs';
 const digest=value=>createHash('sha256').update(value).digest('hex');
 export function issueId(issue){const url=new URL(issue.sourceUrl||issue.file);let pathname=url.pathname;try{pathname=decodeURIComponent(pathname);}catch{}return digest(url.origin+pathname);}
@@ -31,7 +31,7 @@ export async function readCachedIndex(cacheDir=path.join(ROOT,'cache')) {
   issues.push({...data.issue,file:entry.sourceUrl,sourceUrl:entry.sourceUrl});
   pages.push(...data.pages.map(p=>({...p,file:entry.sourceUrl,sourceUrl:entry.sourceUrl})));
  }
- return {source:'https://www.piedmont-post.com/archive',issues,pages};
+ return {source:ARCHIVE_URL,issues,pages};
 }
 export async function publishIndexes(index,{outputDir=OUTPUT_DIR,settings,now=new Date()}={}) {
  settings??=JSON.parse(await fs.readFile(path.join(ROOT,'settings.json'),'utf8'));

@@ -285,7 +285,7 @@ Each issue appears in exactly one group in the current manifest. Historical JSON
 {
   "version": 1,
   "generatedAt": "2026-10-29T18:00:00.000Z",
-  "source": "https://www.piedmont-post.com/archive",
+  "source": "https://www.piedmont-post.com/issues",
   "quarterThrough": "2026-09-30",
   "batchSize": 20,
   "memoryCacheBytes": 16777216,

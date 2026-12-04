@@ -134,3 +134,23 @@ test('repeated extraction failure stays pending across normal runs until extract
  assert.equal(manifest.entries[pdfIdentity(A)].refreshFailure.message,'Extraction failed');
  const success=await syncIssues({...f,links:[A]});assert.equal(success.stats.reprocessed,1);
 });
+
+test('a truncated issue list preserves old cache and published search data during normal runs and rebuilds',async t=>{
+ const f=await fixture(t);
+ const old=[{url:A,label:'October 7, 2020'},{url:B,label:'September 4, 2024'},{url:C,label:'November 25, 2026'}];
+ await syncIssues({...f,links:old});
+ const latest={url:'https://example.org/new-weekly.pdf',label:'December 2, 2026'};
+ const before=await fs.readFile(path.join(f.cacheDir,'issues',pdfIdentity(A)+'.json'),'utf8');
+ for(const rebuild of [false,true]){
+  const result=await syncIssues({...f,links:[latest],rebuild});
+  assert.equal(result.index.issues.length,4);assert.equal(result.index.pages.length,4);
+  assert.equal(result.index.source,'https://www.piedmont-post.com/issues');
+  assert.equal(await fs.readFile(path.join(f.cacheDir,'issues',pdfIdentity(A)+'.json'),'utf8'),before);
+  const outputDir=path.join(f.cacheDir,'publication');await writeSearchSite(outputDir,result.index);
+  const manifest=JSON.parse(await fs.readFile(path.join(outputDir,'manifest.json'),'utf8'));
+  assert.equal(manifest.issueCount,4);assert.equal(manifest.pageCount,4);
+  assert.deepEqual(manifest.issues.map(i=>i.date).sort(),['2020-10-07','2024-09-04','2026-11-25','2026-12-02']);
+  const pages=[];for(const entry of manifest.indexes)pages.push(...JSON.parse(await fs.readFile(path.join(outputDir,entry.url),'utf8')).pages);
+  assert.deepEqual(pages.map(p=>p.date).sort(),['2020-10-07','2024-09-04','2026-11-25','2026-12-02']);
+ }
+});

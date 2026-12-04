@@ -1,0 +1,36 @@
+Yes. The Python-based indexer could run in standard on-demand AWS Lambda, with no idle compute charge. It needs a deployment wrapper and a container containing Node, Python/pdfplumber, Chromium/Playwright, and Git.
+
+Each invocation would clone both repositories into /tmp, process new issues, verify the indexes, and push updates. The Git-backed cache remains the durable state.
+
+Trigger options
+
+- EventBridge Scheduler — recommended: invokes Lambda directly, without a public endpoint. Twenty invocations are comfortably within its 14-million-invocation monthly free allowance. Pricing
+- cron-job.org: calls an authenticated webhook that quickly starts the indexing worker asynchronously and returns. Don’t make it wait for indexing: cron-job.org closes requests after 30 seconds. Service limits
+
+An external trigger should start the Lambda worker directly, avoiding GitHub’s runner allocation.
+
+Estimated cost for 20 runs per month
+
+Illustrative x86 on-demand Lambda costs, using $0.0000166667 per GB-second, before free allowances:
+
+| Allocated memory | Duration per run | Monthly compute |
+|---|---:|---:|
+| 2 GB | 2 minutes | $0.08 |
+| 2 GB | 5 minutes | $0.20 |
+| 4 GB | 5 minutes | $0.40 |
+
+Request charges for 20 invocations are negligible. These examples fit within Lambda’s published allowance of 400,000 GB-seconds and one million requests per month, assuming that allowance remains available to your account. Runtime has not yet been measured for this implementation. Lambda pricing
+
+Idle costs come from supporting services, rather than Lambda execution:
+
+- Private container storage: approximately $0.10/GB/month in ECR. Retaining one 1 GB image would cost about $0.10. ECR pricing
+- Secrets Manager: $0.40 per secret/month. Credentials can be stored together in one JSON secret. Secrets pricing
+- Logs, additional temporary storage, image builds and network traffic can add charges.
+
+For example, one 1 GB image + one secret + twenty 4 GB/five-minute runs ≈ $0.90/month, before free allowances and those additional charges. A lean setup should have a low single-digit monthly cost.
+
+Keep provisioned concurrency disabled, and avoid adding a customer VPC/NAT gateway: this job only needs public internet access, which Lambda provides by default. Networking documentation
+
+The main constraint is execution time: standard Lambda has a 15-minute maximum per invocation. Weekly incremental updates are candidates; full-archive rebuilds should run locally or be split into smaller jobs. Lambda limits
+
+I’d first finish validating the Python parser, measure one incremental run, then deploy EventBridge Scheduler → Lambda. GitHub Pages can remain the host, although its separate deployment workflow would still use GitHub Actions.

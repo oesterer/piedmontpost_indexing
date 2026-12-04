@@ -89,6 +89,16 @@ npm run publish:site
 
 Enter the archive password at the hidden prompt, or provide `PIEDMONT_ARCHIVE_PASSWORD` through a secret/environment variable. No password is stored in Git. Alternatively install Playwright Chromium with `npx playwright install chromium` and omit `--browser-channel chrome`.
 
+The issue list defaults to `https://www.piedmont-post.com/issues`. Override it with `PIEDMONT_ARCHIVE_URL` or the indexer's `--archive-url URL` option. Discovery reads dated PDF links and dates in the surrounding issue card/table row, including abbreviated month names, image descriptions and HTML date attributes. It collects links before switching year controls or loading more issues.
+
+To check discovery without downloading or parsing PDFs:
+
+```sh
+npm run index:archive -- --browser-channel chrome --discover-only
+```
+
+This prints the number of weekly links, their date range and a sample. The full list is saved to ignored `cache/discovered-links.json`; existing cached issues and generated search indexes are unchanged. Use this check after Wix layout changes.
+
 The indexer generates data in ignored `output/`. `publish:site` copies only validated generated index files and the manifest into the sibling website checkout; it never modifies frontend code or commits/pushes automatically when run locally. Review and commit the cache here and the generated data in the website repository separately.
 
 To use a different website checkout, set `SEARCH_SITE_DIR` to its absolute path. Set `SEARCH_OUTPUT_DIR` to override `output/`. Tests also use `SEARCH_SITE_DIR` to load the real website JS and worker, avoiding duplicate frontend templates in this repository.
@@ -98,6 +108,8 @@ To use a different website checkout, set `SEARCH_SITE_DIR` to its absolute path.
 Keep `cache/manifest.json` and `cache/issues/*.json` in Git. They hold successfully extracted page text and detected article titles. A normal run skips PDFs already cached by source URL path. Downloads use a 10-second timeout with two retries; failures are retried on a later run. If a rebuild fails for an already-cached issue, the old text remains available and `refreshFailure` is recorded in its manifest entry. A subsequent normal run retries that issue instead of skipping its older cache; successful extraction clears the flag. Program/parade links are ignored.
 
 A successfully indexed current dated link supersedes an unlisted cached URL for the same date. An old cache JSON may remain for recovery but is excluded from publication. Missing dates and failed replacements remain intact. Two PDFs explicitly listed for the same date remain separate.
+
+The online issue list is **not** the inventory of the complete archive: if Wix removes older links or shows only recent issues, all previously cached issues for other dates remain in the archive and published search indexes. This also applies to `--rebuild`, which refreshes only discovered PDFs. Keep the tracked cache files to preserve this history; issues no longer linked online cannot be recovered from the current list alone.
 
 Compiled Swift binaries, compiler caches, discovery snapshots, lock files, `node_modules/`, and `output/` stay ignored. No PDF copies or page images are published.
 

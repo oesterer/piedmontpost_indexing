@@ -19,7 +19,9 @@ A repository's built-in `GITHUB_TOKEN` cannot push to the other repository. Usin
 
 ## Staff operation
 
-Staff upload the PDF, update the dated archive link in Wix, and publish their Wix changes. Routine indexing happens automatically. For an immediate run, bookmark **Update newspaper search** in the private indexing repository and choose **Run workflow**. GitHub repository write access is required, but no local software or command line is needed.
+Staff upload the PDF, update the issue link at `https://www.piedmont-post.com/issues` in Wix, and publish their Wix changes. Routine indexing happens automatically. For an immediate run, bookmark **Update newspaper search** in the private indexing repository and choose **Run workflow**. GitHub repository write access is required, but no local software or command line is needed.
+
+Older issues already in the tracked cache remain searchable when the Wix list is shortened. Discovery adds or updates listed issues; it does not delete older dates absent from the page. The source page can be overridden with `PIEDMONT_ARCHIVE_URL` (or locally with `--archive-url URL`). A local `npm run index:archive -- --browser-channel chrome --discover-only` checks link discovery without downloading PDFs or updating the generated index.
 
 **rebuild** normally stays unchecked. It re-downloads/re-extracts all discovered PDFs and can take substantially longer. **publish** normally stays checked. Unchecking it tests and commits cache updates privately without changing the public indexes. A later scheduled run generates and publishes the pending changes.
 

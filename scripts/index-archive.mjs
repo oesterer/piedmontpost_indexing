@@ -10,9 +10,10 @@ import { fileURLToPath } from 'node:url';
 import readline from 'node:readline';
 import { Writable } from 'node:stream';
 const execute = promisify(execFile);
-import {ROOT,OUTPUT_DIR} from './paths.mjs';
+import {ROOT,OUTPUT_DIR,ARCHIVE_URL} from './paths.mjs';
+import {archiveElements} from './archive-elements.mjs';
 import {publishIndexes} from './publish-indexes.mjs';
-const DEFAULT_URL = 'https://www.piedmont-post.com/archive';
+const DEFAULT_URL = ARCHIVE_URL;
 
 function decoded(value) { try { return decodeURIComponent(value); } catch { return value; } }
 export function pdfIdentity(value) {
@@ -22,6 +23,7 @@ export function pdfIdentity(value) {
  // so tracking parameters or refreshed access tokens do not cause reindexing.
  return createHash('sha256').update(url.origin + decoded(url.pathname)).digest('hex');
 }
+const MONTH_NAMES='January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec';
 export function guessDate(value) {
  const text = decoded(value);
  let match = text.match(/\b((?:19|20)\d{2})[-_](\d{1,2})[-_](\d{1,2})\b/);
@@ -29,8 +31,8 @@ export function guessDate(value) {
  if (match) parts = [+match[1], +match[2], +match[3]];
  else if ((match = text.match(/\b(\d{1,2})[-_](\d{1,2})[-_](\d{2}|\d{4})\b/))) parts = [+match[3] < 100 ? 2000 + +match[3] : +match[3], +match[1], +match[2]];
  else {
-  match = text.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+((?:19|20)\d{2})\b/i);
-  if (match) parts = [+match[3], ['january','february','march','april','may','june','july','august','september','october','november','december'].indexOf(match[1].toLowerCase()) + 1, +match[2]];
+  match = text.match(new RegExp('\\b('+MONTH_NAMES+')\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,\\s*|\\s+)((?:19|20)\\d{2})\\b','i'));
+  if (match) parts = [+match[3], ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(match[1].slice(0,3).toLowerCase()) + 1, +match[2]];
  }
  if (!parts) return null;
  const date = new Date(Date.UTC(parts[0],parts[1]-1,parts[2]));
@@ -41,15 +43,38 @@ export function uniqueLinks(links) {
  for (const item of links) {
   const link = typeof item === 'string' ? {url:item} : item;
   const key = pdfIdentity(link.url);
-  if (!found.has(key)) found.set(key, {...link, key});
+  const previous=found.get(key);
+  const quality=item=>item?(guessDate(item.date||'')?4:0)+(guessDate(item.label||'')?2:0)+(item.label?1:0):-1;
+  if (quality(link)>quality(previous)) found.set(key, {...link, key});
  }
  return [...found.values()];
 }
+export function normalizeArchiveElement(record) {
+ const label=(record.label||'').replace(/[\u200B-\u200D\uFEFF]/g,'').replace(/\s+/g,' ').trim();
+ // An event/program link must not borrow a nearby issue date.
+ if(/\b(?:parade|program|programme)\b/i.test(label))return {url:record.url,label};
+ let date=guessDate(label)||guessDate(record.url);
+ if(!date){
+  for(const hint of record.dateHints||[]){
+   date=guessDate(/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(hint)?hint.slice(0,10):hint);
+   if(date)break;
+  }
+ }
+ if(!date){
+  const patterns=[/\b(?:19|20)\d{2}[-_]\d{1,2}[-_]\d{1,2}\b/g,/\b\d{1,2}[-_]\d{1,2}[-_](?:\d{4}|\d{2})\b/g,new RegExp('\\b('+MONTH_NAMES+')\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*|\\s+)(?:19|20)\\d{2}\\b','gi')];
+  for(const context of record.contexts||[]){
+   const dates=new Set(patterns.flatMap(pattern=>[...context.matchAll(pattern)].map(match=>guessDate(match[0]))).filter(Boolean));
+   if(dates.size===1){date=[...dates][0];break;}
+  }
+ }
+ return {url:record.url,label,...(date?{date}:{})};
+}
+
 export function isWeeklyIssue(link) {
  const label=(link.label||'').replace(/[\u200B-\u200D\uFEFF]/g,'').trim();
  if (/\b(?:parade|program|programme)\b/i.test(label)) return false;
  // Unlabelled explicit URLs can still infer their date from the PDF cover.
- return !label || Boolean(guessDate(label)) || Boolean(link.date && guessDate(link.date)===link.date);
+ return !label || /^(?:(?:read|view|download|open)(?:\s+(?:this|the))?(?:\s+(?:issue|edition|paper|pdf|newspaper))?|pdf)(?:\s*[(]pdf[)])?\s*[↗→]?$/i.test(label) || Boolean(guessDate(label)) || Boolean(link.date && guessDate(link.date)===link.date);
 }
 export async function downloadWithRetry(download,url,{timeoutMs=10000,retries=2,onRetry=()=>{},wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}) {
  for(let attempt=0;;attempt++) {
@@ -192,12 +217,14 @@ export async function discoverArchive(context, archiveUrl, password, {maxPages=1
    while(stable<5 && rounds++<100) {
     for(const frame of page.frames()) {
      let links=[];
-     try { links=await frame.locator('a[href],iframe[src],embed[src],object[data]').evaluateAll(nodes=>nodes.map(n=>({url:n.href||n.src||n.data,label:(n.innerText||n.title||'').trim()}))); } catch { continue; }
+     try { links=(await frame.locator('a[href],iframe[src],embed[src],object[data]').evaluateAll(archiveElements)).map(normalizeArchiveElement); } catch { continue; }
      for(const link of links) {
-      let absolute;try{absolute=new URL(link.url,url);}catch{continue;}
+      let absolute;try{absolute=new URL(link.url,frame.url()||url);}catch{continue;}
       if(!['https:','http:'].includes(absolute.protocol))continue;
       if(/\.pdf$/i.test(absolute.pathname)) {
-       const item={url:absolute.href,label:link.label};found.set(pdfIdentity(item.url),item);
+       const item={url:absolute.href,label:link.label,...(link.date?{date:link.date}:{})};
+       const merged=uniqueLinks([...(found.has(pdfIdentity(item.url))?[found.get(pdfIdentity(item.url))]:[]),item]);
+       found.set(pdfIdentity(item.url),merged[0]);
       } else if(absolute.origin===base.origin && (absolute.pathname===base.pathname || absolute.pathname.startsWith(base.pathname+'/') || absolute.pathname.startsWith(base.pathname+'-'))) {
        absolute.hash='';if(!visited.has(absolute.href)&&!queue.includes(absolute.href))queue.push(absolute.href);
       }
@@ -224,7 +251,7 @@ export async function discoverArchive(context, archiveUrl, password, {maxPages=1
       yearControls.add(key);await year.click();changed=true;
      }
     }
-    const next=page.getByRole('button',{name:/^(load more|show more|next(?: page)?|older(?: posts| issues)?)$/i}).first();
+    const next=page.getByRole('button',{name:/^(load more(?: issues)?|show more(?: issues)?|next(?: page)?|older(?: posts| issues)?)$/i}).first();
     if(!changed&&await next.count() && await next.isVisible() && await next.isEnabled()) {
      await next.click();changed=true;
     }
@@ -283,10 +310,11 @@ export async function writeSearchSite(directory,index) {
 }
 
 async function main() {
- const args=process.argv.slice(2),options={cacheDir:path.join(ROOT,'cache'),outputDir:OUTPUT_DIR,archiveUrl:DEFAULT_URL,maxPages:100,limit:Infinity,rebuild:false,headed:false,parser:'swift',downloadTimeoutMs:10000,downloadRetries:2};
+ const args=process.argv.slice(2),options={cacheDir:path.join(ROOT,'cache'),outputDir:OUTPUT_DIR,archiveUrl:DEFAULT_URL,maxPages:100,limit:Infinity,rebuild:false,headed:false,discoverOnly:false,parser:'swift',downloadTimeoutMs:10000,downloadRetries:2};
  for(let i=0;i<args.length;i++) {
   const arg=args[i];
-  if(arg==='--help'){console.log('Usage: node scripts/index-archive.mjs [--rebuild] [--limit N] [--headed] [--browser-channel chrome] [--parser swift|python] [--python PATH] [--links FILE] [--cache-dir DIR] [--output-dir DIR] [--max-pages N] [--download-timeout-ms 10000] [--retries 2]\nSet PIEDMONT_ARCHIVE_PASSWORD or enter it at the hidden prompt. PDFs are indexed once per source URL path; --rebuild refreshes all discovered issues. Output defaults to output/.');return;}
+  if(arg==='--help'){console.log('Usage: node scripts/index-archive.mjs [--rebuild] [--discover-only] [--limit N] [--headed] [--browser-channel chrome] [--parser swift|python] [--python PATH] [--links FILE] [--cache-dir DIR] [--output-dir DIR] [--max-pages N] [--download-timeout-ms 10000] [--retries 2]\nSet PIEDMONT_ARCHIVE_PASSWORD or enter it at the hidden prompt. PDFs are indexed once per source URL path; --rebuild refreshes all discovered issues. Output defaults to output/.');return;}
+  if(arg==='--discover-only'){options.discoverOnly=true;continue;}
   if(arg==='--rebuild'){options.rebuild=true;continue;}if(arg==='--headed'){options.headed=true;continue;}
   const key={'--links':'links','--cache-dir':'cacheDir','--output-dir':'outputDir','--archive-url':'archiveUrl','--max-pages':'maxPages','--limit':'limit','--browser-channel':'browserChannel','--parser':'parser','--python':'python','--download-timeout-ms':'downloadTimeoutMs','--retries':'downloadRetries'}[arg];
   if(!key||!args[i+1])throw Error('Unknown or incomplete option: '+arg);
@@ -320,6 +348,15 @@ async function main() {
   }
   // Do not store passwords or browser cookies in the discovery manifest.
   await atomicJSON(path.join(options.cacheDir,'discovered-links.json'),links);
+  if(options.discoverOnly){
+   const weekly=uniqueLinks(links).filter(isWeeklyIssue);
+   console.log('Discovered '+weekly.length+' weekly PDF links; no PDFs downloaded or cached issues changed.');
+   const dates=weekly.map(link=>link.date||guessDate(link.label||'')).filter(Boolean).sort();
+   if(dates.length)console.log('Dated link range: '+dates[0]+' through '+dates.at(-1));
+   for(const link of weekly.slice(0,5))console.log((link.date||link.label||'(date from PDF)')+' → '+link.url);
+   console.log('Full link list: '+path.join(options.cacheDir,'discovered-links.json'));
+   return;
+  }
   const result=await syncIssues({...options,links,download,extract:await makeExtractor(options.cacheDir,{parser:options.parser,python:options.python})});
   result.index.source=options.archiveUrl;
   if(!result.index.issues.length)throw Error('No issues were indexed; the existing search site was left untouched');
