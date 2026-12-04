@@ -149,9 +149,11 @@ Most shell steps start in `indexer`. The public Git-push step explicitly switche
 
 ## Lines 82–94: Verification and saving the private cache
 
+The current workflow also adds `if: steps.index.outcome == 'success' || (steps.index.outcome == 'failure' && hashFiles('indexer/output/manifest.json') != '')` to verification. This runs verification after successful indexing, or after failed indexing that nevertheless produced a manifest. Fatal errors before output generation skip verification, avoiding a secondary missing-file error. `hashFiles` uses the workspace-relative path, including the `indexer/` checkout directory. The line numbers below refer to the original annotated version.
+
 | Line | YAML / shell source | Explanation |
 |---:|---|---|
-| 82 | `- name: Verify generated indexes` | Names the verification step. The indexer has already generated its JSON output before this step runs. |
+| 82 | `- name: Verify generated indexes` | Names the verification step, which checks the indexer's generated JSON output. |
 | 83 | `id: verify` | Gives this step the identifier `verify`, used when deciding whether cache progress may be committed. |
 | 84 | `run: npm run verify:indexes` | Runs the verifier defined in `package.json`. It compares generated pages, titles and source URLs with the persistent cache, and checks counts, hashes and index organization. |
 | 85 | `- name: Save verified incremental cache` | Names the step that persists the incremental cache to the indexing repository. |
@@ -265,6 +267,8 @@ Ordinary steps and ordinary `if:` expressions also have an implicit success chec
 **One new issue:** the indexer downloads and extracts it, writes the per-issue cache and new JSON indexes, then verifies them. It commits cache changes in the indexing repository, copies the generated files into the public checkout, and pushes a public commit. That push starts the separate Pages deployment.
 
 **Some PDFs fail:** the indexer preserves any usable old text, records retry information for failed cached refreshes, and generates output from the usable cache. If verification passes, cache progress can be saved. Public publication is skipped because `steps.index.outcome` is `failure`; the final reporting step makes the run red. A later normal run retries missing PDFs and flagged refreshes.
+
+**Indexing fails before generating output:** verification and cache saving are skipped. Public data remains unchanged. The final failure annotation directs you to **Discover and index online issues** for the original error; fixing or rerunning verification alone cannot repair discovery or extraction.
 
 If a public push is rejected because someone else pushed first, there is no force push or automatic merge in this YAML. The verified private cache is already saved; a new run checks out the latest public branch and tries publication again.
 

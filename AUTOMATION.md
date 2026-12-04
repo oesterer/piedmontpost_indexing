@@ -53,6 +53,10 @@ If some PDFs fail, verified private cache progress is saved, the workflow ends r
 
 If login/discovery fails, production remains available. Check whether the archive password or Wix layout changed. Renew the repository PAT before it expires; set an expiry reminder. Never embed these secrets in a public update button or browser code.
 
+If indexing fails before writing `output/manifest.json`, verification is skipped and no cache progress is committed. The run still fails and directs you to **Discover and index online issues** for the original error. A missing generated manifest is a consequence of that earlier failure. If a partial indexing run does generate a manifest, verification still runs so valid cache progress can be saved; public publication remains blocked.
+
+For HTTP 401/403 responses, discovery checks for a visible password form and attempts the normal login before rejecting the page. If there is no visible password form, it stops with an access-denied diagnostic. A Wix access restriction or runner-specific block needs to be resolved separately; supplying the archive password cannot fix a page that does not present the login form.
+
 ## Git history
 
 Moving files does not erase their history from the original public repository. Older cache data and scripts remain in its existing commits unless a separate history cleanup is performed. Published search indexes are intentionally public regardless of where the private cache lives. Large full rebuilds grow private Git history, whereas ordinary weekly updates add small per-issue files. Never combine the cache into one enormous JSON file.

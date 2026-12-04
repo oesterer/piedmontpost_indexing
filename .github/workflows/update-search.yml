@@ -84,6 +84,9 @@ jobs:
           fi
       - name: Verify generated indexes
         id: verify
+        # A fatal discovery/parser error can occur before any output is written.
+        # Verify partial progress only when the indexer produced a manifest.
+        if: steps.index.outcome == 'success' || (steps.index.outcome == 'failure' && hashFiles('indexer/output/manifest.json') != '')
         run: npm run verify:indexes
       - name: Save verified incremental cache
         if: always() && steps.verify.outcome == 'success'
@@ -129,5 +132,5 @@ jobs:
       - name: Report indexing failure
         if: always() && steps.index.outcome == 'failure'
         run: |
-          echo '::error::Indexing failed. Verified cache progress was saved if available; public indexes were not changed. Rerun to retry missing issues.'
+          echo '::error::Indexing failed. See the Discover and index online issues step for the original error. Verified cache progress was saved if available; public indexes were not changed.'
           exit 1

@@ -199,10 +199,16 @@ export async function discoverArchive(context, archiveUrl, password, {maxPages=1
    if(visited.size>=maxPages) throw Error('Archive navigation limit reached; no partial discovery was published. Increase --max-pages.');
    const url=queue.shift();if(visited.has(url))continue;visited.add(url);
    const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
-   if(response && response.status()>=400)throw Error('Archive returned HTTP '+response.status());
+   const status=response?.status();
+   if(status>=400 && ![401,403].includes(status))throw Error('Archive returned HTTP '+status+' at '+url);
    await page.waitForFunction(()=>document.querySelector('input[type="password"]') || [...document.querySelectorAll('a[href]')].some(a=>/\.pdf(?:[?#]|$)/i.test(a.href)),null,{timeout:15000}).catch(()=>{});
-   let passwordInput=page.locator('input[type="password"]:visible').first();
-   if(await passwordInput.count()) {
+   const passwordInput=page.locator('input[type="password"]:visible').first();
+   const hasPasswordForm=await passwordInput.count()>0;
+   // A protected Wix page can return 401/403 while rendering its password
+   // form. Authenticate that form before treating the status as access denied.
+   if(status>=400 && !hasPasswordForm)throw Error('Archive returned HTTP '+status+' at '+url+' without a visible password form. Check Wix access restrictions and whether the page loads from the GitHub runner.');
+   if(hasPasswordForm) {
+    if(status>=400)console.log('Archive returned HTTP '+status+' with a password form; attempting login.');
     await passwordInput.fill(password);
     const form=passwordInput.locator('xpath=ancestor::form');
     const submit=form.locator('button[type="submit"],input[type="submit"]').first();
