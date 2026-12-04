@@ -67,7 +67,8 @@ jobs:
           cache: npm
           cache-dependency-path: indexer/package-lock.json
       - run: npm ci
-      - run: npx playwright install chromium
+      - name: Check installed Chrome
+        run: '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version'
       - name: Run tests against public search checkout
         run: npm test
       - name: Discover and index online issues
@@ -78,9 +79,9 @@ jobs:
           REBUILD: ${{ inputs.rebuild == true }}
         run: |
           if [ "$REBUILD" = true ]; then
-            npm run index:archive -- --rebuild
+            npm run index:archive -- --browser-channel chrome --headed --rebuild
           else
-            npm run index:archive
+            npm run index:archive -- --browser-channel chrome --headed
           fi
       - name: Verify generated indexes
         id: verify

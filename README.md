@@ -89,6 +89,8 @@ npm run publish:site
 
 Enter the archive password at the hidden prompt, or provide `PIEDMONT_ARCHIVE_PASSWORD` through a secret/environment variable. No password is stored in Git. Alternatively install Playwright Chromium with `npx playwright install chromium` and omit `--browser-channel chrome`.
 
+The browser opens in **headed mode by default**, because headless Chrome received HTTP 403 from Wix while headed Chrome worked in local testing. `--headed` remains an explicit option; `--headless` opts into background mode, which requires a site that permits it and can still be rejected by Wix. Headed mode requires a graphical desktop; Linux servers without one need a display or a different execution environment. The GitHub macOS job explicitly uses installed Chrome with `--headed`; successful access from your own computer does not guarantee access from a GitHub runner.
+
 The issue list defaults to `https://www.piedmont-post.com/issues`. Override it with `PIEDMONT_ARCHIVE_URL` or the indexer's `--archive-url URL` option. Discovery reads dated PDF links and dates in the surrounding issue card/table row, including abbreviated month names, image descriptions and HTML date attributes. It collects links before switching year controls or loading more issues.
 
 To check discovery without downloading or parsing PDFs:

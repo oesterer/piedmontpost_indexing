@@ -57,6 +57,8 @@ If indexing fails before writing `output/manifest.json`, verification is skipped
 
 For HTTP 401/403 responses, discovery checks for a visible password form and attempts the normal login before rejecting the page. If there is no visible password form, it stops with an access-denied diagnostic. A Wix access restriction or runner-specific block needs to be resolved separately; supplying the archive password cannot fix a page that does not present the login form.
 
+The macOS workflow checks installed Google Chrome and runs discovery with `--browser-channel chrome --headed`. This matches the local mode that successfully opened Wix when headless Chrome returned HTTP 403. This does not guarantee that Wix will accept traffic from GitHub's network. The CLI and local updater also default to headed mode; `--headless` is an explicit opt-in and needs separate testing against Wix.
+
 ## Git history
 
 Moving files does not erase their history from the original public repository. Older cache data and scripts remain in its existing commits unless a separate history cleanup is performed. Published search indexes are intentionally public regardless of where the private cache lives. Large full rebuilds grow private Git history, whereas ordinary weekly updates add small per-issue files. Never combine the cache into one enormous JSON file.

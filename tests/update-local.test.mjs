@@ -111,6 +111,8 @@ test('a concurrent public push is rejected without force and keeps the verified 
 });
 
 test('parses local update options and rejects missing/unknown arguments',()=>{
+ assert.deepEqual(parseOptions(['--headless']),{headed:false});
+ assert.deepEqual(parseOptions(['--headed']),{headed:true});
  assert.deepEqual(parseOptions(['--rebuild','--site-dir','/tmp/site','--browser-channel','']),{rebuild:true,siteDir:'/tmp/site',browserChannel:''});
  assert.throws(()=>parseOptions(['--site-dir']),/incomplete option/);assert.throws(()=>parseOptions(['--force']),/Unknown/);
 });
@@ -122,8 +124,8 @@ test('local Python mode forwards the parser and interpreter and selects non-Swif
   if(program==='npm')assert.equal(options.env.PDF_PARSER_TEST_BACKEND,'python');
   return mock.run(program,args,options);
  };
- await updateLocal({...options(f,mock),run,parser:'python',python:'/tmp/alternative-python'});
- assert(mock.commands.some(c=>c.join(' ')==='npm run index:archive -- --browser-channel chrome --parser python --python /tmp/alternative-python'));
+ await updateLocal({...options(f,mock),run,headed:false,parser:'python',python:'/tmp/alternative-python'});
+ assert(mock.commands.some(c=>c.join(' ')==='npm run index:archive -- --browser-channel chrome --headless --parser python --python /tmp/alternative-python'));
  assert.deepEqual(parseOptions(['--parser','python','--python','/tmp/python']),{parser:'python',python:'/tmp/python'});
  assert.throws(()=>parseOptions(['--parser','unknown']),/parser must be/);
 });

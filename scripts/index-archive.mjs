@@ -316,12 +316,12 @@ export async function writeSearchSite(directory,index) {
 }
 
 async function main() {
- const args=process.argv.slice(2),options={cacheDir:path.join(ROOT,'cache'),outputDir:OUTPUT_DIR,archiveUrl:DEFAULT_URL,maxPages:100,limit:Infinity,rebuild:false,headed:false,discoverOnly:false,parser:'swift',downloadTimeoutMs:10000,downloadRetries:2};
+ const args=process.argv.slice(2),options={cacheDir:path.join(ROOT,'cache'),outputDir:OUTPUT_DIR,archiveUrl:DEFAULT_URL,maxPages:100,limit:Infinity,rebuild:false,headed:true,discoverOnly:false,parser:'swift',downloadTimeoutMs:10000,downloadRetries:2};
  for(let i=0;i<args.length;i++) {
   const arg=args[i];
-  if(arg==='--help'){console.log('Usage: node scripts/index-archive.mjs [--rebuild] [--discover-only] [--limit N] [--headed] [--browser-channel chrome] [--parser swift|python] [--python PATH] [--links FILE] [--cache-dir DIR] [--output-dir DIR] [--max-pages N] [--download-timeout-ms 10000] [--retries 2]\nSet PIEDMONT_ARCHIVE_PASSWORD or enter it at the hidden prompt. PDFs are indexed once per source URL path; --rebuild refreshes all discovered issues. Output defaults to output/.');return;}
+  if(arg==='--help'){console.log('Usage: node scripts/index-archive.mjs [--rebuild] [--discover-only] [--limit N] [--headed|--headless] [--browser-channel chrome] [--parser swift|python] [--python PATH] [--links FILE] [--cache-dir DIR] [--output-dir DIR] [--max-pages N] [--download-timeout-ms 10000] [--retries 2]\nSet PIEDMONT_ARCHIVE_PASSWORD or enter it at the hidden prompt. PDFs are indexed once per source URL path; --rebuild refreshes all discovered issues. Output defaults to output/. Browser runs headed by default; --headless requires a site that allows headless access.');return;}
   if(arg==='--discover-only'){options.discoverOnly=true;continue;}
-  if(arg==='--rebuild'){options.rebuild=true;continue;}if(arg==='--headed'){options.headed=true;continue;}
+  if(arg==='--rebuild'){options.rebuild=true;continue;}if(arg==='--headed'){options.headed=true;continue;}if(arg==='--headless'){options.headed=false;continue;}
   const key={'--links':'links','--cache-dir':'cacheDir','--output-dir':'outputDir','--archive-url':'archiveUrl','--max-pages':'maxPages','--limit':'limit','--browser-channel':'browserChannel','--parser':'parser','--python':'python','--download-timeout-ms':'downloadTimeoutMs','--retries':'downloadRetries'}[arg];
   if(!key||!args[i+1])throw Error('Unknown or incomplete option: '+arg);
   const value=args[++i];options[key]=['maxPages','limit','downloadTimeoutMs','downloadRetries'].includes(key)?Number(value):value;
@@ -347,6 +347,7 @@ async function main() {
   } else {
    let chromium;try{({chromium}=await import('playwright'));}catch{throw Error('Install browser support first: npm install && npx playwright install chromium');}
    const password=process.env.PIEDMONT_ARCHIVE_PASSWORD || await passwordPrompt();
+   console.log('Launching '+(options.browserChannel||'Playwright Chromium')+' in '+(options.headed?'headed':'headless')+' mode…');
    browser=await chromium.launch({headless:!options.headed,...(options.browserChannel?{channel:options.browserChannel}:{})});context=await browser.newContext();
    console.log('Opening the archive and collecting PDF links…');
    links=await discoverArchive(context,options.archiveUrl,password,{maxPages:options.maxPages});

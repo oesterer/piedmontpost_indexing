@@ -149,6 +149,8 @@ Most shell steps start in `indexer`. The public Git-push step explicitly switche
 
 ## Lines 82–94: Verification and saving the private cache
 
+Browser update: the current workflow checks the preinstalled Google Chrome executable instead of installing Playwright Chromium, and both indexing commands explicitly pass `--browser-channel chrome --headed`. Headed Chrome succeeded locally where headless mode received HTTP 403; access from GitHub's network still needs to be verified in a workflow run.
+
 The current workflow also adds `if: steps.index.outcome == 'success' || (steps.index.outcome == 'failure' && hashFiles('indexer/output/manifest.json') != '')` to verification. This runs verification after successful indexing, or after failed indexing that nevertheless produced a manifest. Fatal errors before output generation skip verification, avoiding a secondary missing-file error. `hashFiles` uses the workspace-relative path, including the `indexer/` checkout directory. The line numbers below refer to the original annotated version.
 
 | Line | YAML / shell source | Explanation |

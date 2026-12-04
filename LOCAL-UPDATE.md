@@ -51,7 +51,7 @@ Get the available flags with `npm run update:local -- --help`.
 2. Check the repository roots, default branches, Git author configuration and working files.
 3. Fetch both repositories from `origin`. Refuse pre-existing local commits and fast-forward both local branches to their remote versions.
 4. Install dependencies if needed, then run the complete test suite against the public search checkout.
-5. Run `index:archive` with Chrome. A normal update processes new/missing PDFs and previously failed refreshes; `--rebuild` refreshes every discovered issue.
+5. Run `index:archive` with Chrome in headed mode. A normal update processes new/missing PDFs and previously failed refreshes; `--rebuild` refreshes every discovered issue. The local updater accepts `--headless` to opt into background mode, but Wix may reject it with HTTP 403.
 6. Run `verify:indexes`. Verification must succeed before cache changes are committed.
 7. Commit and push only `cache/manifest.json` and `cache/issues/` in the indexing repository. Use your configured Git identity.
 8. If indexing reported any failure, stop here with an error. Verified cache progress is saved and the public repository remains unchanged.
