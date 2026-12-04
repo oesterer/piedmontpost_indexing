@@ -34,7 +34,10 @@ async function browserFixture(t,{embedded=false}={}){
 test('search UI streams results, resumes, ignores obsolete messages, and preserves results on retry',async t=>{
  const {window,document,stub,topMessages}=await browserFixture(t);
  assert.equal(topMessages.length,0);
- assert.equal(document.querySelector('#submit').disabled,false);assert.equal(document.querySelectorAll('.issue-card').length,1);
+ assert.equal(document.querySelector('#submit').disabled,false);assert.equal(document.querySelectorAll('.issue-date').length,1);
+ const issueLink=document.querySelector('.issue-date');
+ assert.equal(issueLink.getAttribute('aria-label'),'Read October 14, 2026 PDF');
+ assert.equal(issueLink.getAttribute('href'),'https://example.org/a.pdf?page=1#page=1');
  const submit=()=>document.querySelector('#search-form').dispatchEvent(new window.Event('submit',{cancelable:true}));
  document.querySelector('#query').value='City Council';submit();const first=stub.messages.at(-1);assert.equal(first.type,'search');
  const record={date:'2026-10-14',page:3,sourceUrl:'https://example.org/a.pdf',title:'City Council meeting',titleSource:'detected',terms:['city','council'],excerpt:'City Council considered the project.'};
@@ -52,7 +55,7 @@ test('embedded UI opens PDFs through Wix only after its parent acknowledges the 
  const {window,document,parent,topMessages}=await browserFixture(t,{embedded:true});
  assert.equal(document.querySelector('#submit').disabled,false);
  assert.deepEqual(topMessages[0].data,{source:'piedmontpost-archive',action:'hello',version:1});
- const link=document.querySelector('.issue-card');assert(link);
+ const link=document.querySelector('.issue-date');assert(link);
  function click(properties={}){
   const event=new window.Event('click',{cancelable:true,bubbles:true});
   Object.assign(event,{button:0,...properties});link.dispatchEvent(event);return event;
