@@ -37,6 +37,31 @@ test('limited or incomplete discovery retains previous issues; rebuild refreshes
  let result=await syncIssues({...f,links:[C],limit:1});assert.equal(result.index.issues.length,3);
  result=await syncIssues({...f,links:[A,B],rebuild:true});assert.equal(result.stats.reprocessed,2);assert.equal(result.index.issues.length,3);
 });
+test('recent rebuild selects newest unique PDFs by corrected listing date and preserves older issues',async t=>{
+ const f=await fixture(t);
+ const old={url:A,date:'2026-12-02'},middle={url:B,date:'2026-12-09'},latest={url:C,date:'2026-12-09'};
+ await syncIssues({...f,links:[old,middle,latest]});
+ const oldFile=path.join(f.cacheDir,'issues',pdfIdentity(A)+'.json'),before=await fs.readFile(oldFile,'utf8');
+ const urls=[];
+ const result=await syncIssues({...f,links:[old,{...latest,date:'2026-12-16'},middle,{...latest,url:C+'?download=1',date:'2026-12-16'},{url:'https://example.org/program.pdf',label:'Parade Program',date:'2026-12-23'}],rebuildRecent:2,download:async(url)=>{urls.push(url);return f.download();}});
+ assert.deepEqual(urls,[C,B]);assert.equal(result.stats.reprocessed,2);assert.equal(result.stats.skipped,1);assert.equal(result.stats.ignored,1);
+ assert.deepEqual(result.index.issues.map(i=>i.date),['2026-12-02','2026-12-09','2026-12-16']);
+ assert.equal(await fs.readFile(oldFile,'utf8'),before);
+ const repeated=await syncIssues({...f,links:[old,middle,{...latest,date:'2026-12-16'}]});assert.equal(repeated.stats.skipped,3);
+});
+test('recent rebuild still adds older missing issues and retains failed refreshes for retry',async t=>{
+ const f=await fixture(t),old={url:A,label:'December 2, 2026'},latest={url:B,label:'December 16, 2026'};
+ await syncIssues({...f,links:[latest]});
+ const result=await syncIssues({...f,links:[old,latest],rebuildRecent:1,downloadRetries:0,download:async(url)=>{if(url===B)throw Error('offline');return f.download();}});
+ assert.equal(result.stats.added,1);assert.equal(result.stats.failed,1);assert.equal(result.index.issues.length,2);
+ const urls=[];await syncIssues({...f,links:[old,latest],download:async(url)=>{urls.push(url);return f.download();}});assert.deepEqual(urls,[B]);
+});
+test('recent rebuild validates its count and requires known dates',async t=>{
+ const f=await fixture(t);
+ for(const rebuildRecent of [-1,1.5,Infinity])await assert.rejects(syncIssues({...f,links:[A],rebuildRecent}),/nonnegative integer/);
+ await assert.rejects(syncIssues({...f,links:[A],rebuild:true,rebuildRecent:1}),/not both/);
+ await assert.rejects(syncIssues({...f,links:[A],rebuildRecent:1}),/no discovered weekly PDFs have a known issue date/);
+});
 test('non-PDF response or extraction failure is not committed and is retried later',async t=>{
  const f=await fixture(t);await syncIssues({...f,links:[A]});
  let result=await syncIssues({...f,links:[B],download:async()=>({body:Buffer.from('<html>Login required</html>')})});

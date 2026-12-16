@@ -121,6 +121,18 @@ To re-extract all discovered issues, including headline detection changes:
 npm run index:archive -- --browser-channel chrome --rebuild
 ```
 
+To refresh only the newest two discovered weekly PDFs after correcting the issue links in Wix:
+
+```sh
+npm run index:archive -- --browser-channel chrome --rebuild-recent 2
+npm run verify:indexes
+npm run publish:site
+```
+
+`--rebuild-recent N` forces fresh download and extraction of the newest N unique weekly PDF URLs, ranked by the current listing date, then URL date, then cached date if needed. It does not depend on Wix link order. Undated PDFs cannot be selected for forced refresh, but still follow normal incremental indexing. Other cached issues remain searchable; new/missing issues and failed refreshes are processed normally, even outside the newest N. A failed refresh preserves its old text and is retried on a later normal run. If fewer than N dated PDFs are discovered, all of those are selected. Do not combine this option with `--rebuild`; `--limit` still caps download attempts if supplied. This option does not validate the listing date against the PDF cover: fix the source listing first.
+
+The full local update command also accepts `npm run update:local -- --rebuild-recent 2`. In GitHub's manual workflow form, set **rebuild_recent** to `2` and leave **rebuild** unchecked; the default `0` keeps ordinary incremental behavior.
+
 To regroup existing text without downloading/extracting PDFs:
 
 ```sh

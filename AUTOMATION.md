@@ -59,6 +59,8 @@ For HTTP 401/403 responses, discovery checks for a visible password form and att
 
 The macOS workflow checks installed Google Chrome and runs discovery with `--browser-channel chrome --headed`. This matches the local mode that successfully opened Wix when headless Chrome returned HTTP 403. This does not guarantee that Wix will accept traffic from GitHub's network. The CLI and local updater also default to headed mode; `--headless` is an explicit opt-in and needs separate testing against Wix.
 
+For corrections to recent issues, first publish the corrected PDF links/dates in Wix. In **Run workflow**, set **rebuild_recent** to the number of newest weekly PDFs to force refresh, for example `2`, leaving **rebuild** unchecked. The default `0` disables this forced refresh. Other issues continue through normal incremental indexing; all older cached dates remain available. Locally use `npm run index:archive -- --browser-channel chrome --rebuild-recent 2`, or `npm run update:local -- --rebuild-recent 2` for the complete update/push process.
+
 ## Git history
 
 Moving files does not erase their history from the original public repository. Older cache data and scripts remain in its existing commits unless a separate history cleanup is performed. Published search indexes are intentionally public regardless of where the private cache lives. Large full rebuilds grow private Git history, whereas ordinary weekly updates add small per-issue files. Never combine the cache into one enormous JSON file.

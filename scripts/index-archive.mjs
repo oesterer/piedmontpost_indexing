@@ -100,7 +100,9 @@ function validIssue(data) {
  return data && /^\d{4}-\d{2}-\d{2}$/.test(data.issue?.date) && data.issue.pages>0 && Array.isArray(data.pages) && data.pages.length===data.issue.pages && data.pages.every((p,i)=>p.page===i+1 && typeof p.text==='string');
 }
 
-export async function syncIssues({links, cacheDir, download, extract, rebuild=false, limit=Infinity, downloadTimeoutMs=10000, downloadRetries=2, log=console.log}) {
+export async function syncIssues({links, cacheDir, download, extract, rebuild=false, rebuildRecent=0, limit=Infinity, downloadTimeoutMs=10000, downloadRetries=2, log=console.log}) {
+ if(!Number.isSafeInteger(rebuildRecent)||rebuildRecent<0)throw Error('rebuildRecent must be a nonnegative integer');
+ if(rebuild&&rebuildRecent)throw Error('Use either --rebuild or --rebuild-recent, not both');
  await fs.mkdir(path.join(cacheDir,'issues'), {recursive:true});
  const manifestFile = path.join(cacheDir,'manifest.json');
  const manifest = await readJSON(manifestFile, {version:1,entries:{}});
@@ -109,6 +111,16 @@ export async function syncIssues({links, cacheDir, download, extract, rebuild=fa
  let attempted = 0;
  const failures=[];
  const discovered=uniqueLinks(links),discoveredKeys=new Set(discovered.map(link=>link.key)),currentDates=new Set();
+ // Select by issue date, never by the order Wix happens to render its links.
+ const recent=new Set();
+ if(rebuildRecent){
+  const dated=discovered.filter(isWeeklyIssue).map(link=>({link,date:guessDate(link.date||'')||guessDate(link.label||'')||guessDate(link.url)||manifest.entries[link.key]?.date})).filter(item=>item.date);
+  dated.sort((a,b)=>b.date.localeCompare(a.date)||a.link.key.localeCompare(b.link.key));
+  if(!dated.length)throw Error('Cannot select recent issues: no discovered weekly PDFs have a known issue date');
+  for(const {link,date} of dated.slice(0,rebuildRecent)){
+   recent.add(link.key);log('Selected for recent rebuild: '+date+' '+link.url);
+  }
+ }
  const confirmDate=(link,date)=>{if((link.date||guessDate(link.label||''))===date)currentDates.add(date);};
  for (const link of discovered) {
   stats.discovered++;
@@ -117,7 +129,7 @@ export async function syncIssues({links, cacheDir, download, extract, rebuild=fa
   const previous = manifest.entries[link.key];
   let cached;
   try { cached = await readJSON(file,null); } catch { cached=null; }
-  if (previous && validIssue(cached) && !rebuild && !previous.refreshFailure) {
+  if (previous && validIssue(cached) && !rebuild && !recent.has(link.key) && !previous.refreshFailure) {
    previous.sourceUrl=link.url; confirmDate(link,cached.issue.date); stats.skipped++; continue;
   }
   if (attempted>=limit) continue;
@@ -319,13 +331,15 @@ async function main() {
  const args=process.argv.slice(2),options={cacheDir:path.join(ROOT,'cache'),outputDir:OUTPUT_DIR,archiveUrl:DEFAULT_URL,maxPages:100,limit:Infinity,rebuild:false,headed:true,discoverOnly:false,parser:'swift',downloadTimeoutMs:10000,downloadRetries:2};
  for(let i=0;i<args.length;i++) {
   const arg=args[i];
-  if(arg==='--help'){console.log('Usage: node scripts/index-archive.mjs [--rebuild] [--discover-only] [--limit N] [--headed|--headless] [--browser-channel chrome] [--parser swift|python] [--python PATH] [--links FILE] [--cache-dir DIR] [--output-dir DIR] [--max-pages N] [--download-timeout-ms 10000] [--retries 2]\nSet PIEDMONT_ARCHIVE_PASSWORD or enter it at the hidden prompt. PDFs are indexed once per source URL path; --rebuild refreshes all discovered issues. Output defaults to output/. Browser runs headed by default; --headless requires a site that allows headless access.');return;}
+  if(arg==='--help'){console.log('Usage: node scripts/index-archive.mjs [--rebuild | --rebuild-recent N] [--discover-only] [--limit N] [--headed|--headless] [--browser-channel chrome] [--parser swift|python] [--python PATH] [--links FILE] [--cache-dir DIR] [--output-dir DIR] [--max-pages N] [--download-timeout-ms 10000] [--retries 2]\nSet PIEDMONT_ARCHIVE_PASSWORD or enter it at the hidden prompt. PDFs are indexed once per source URL path; --rebuild refreshes all discovered issues; --rebuild-recent N refreshes the newest N dated PDFs plus normal incremental indexing. Output defaults to output/. Browser runs headed by default; --headless requires a site that allows headless access.');return;}
   if(arg==='--discover-only'){options.discoverOnly=true;continue;}
   if(arg==='--rebuild'){options.rebuild=true;continue;}if(arg==='--headed'){options.headed=true;continue;}if(arg==='--headless'){options.headed=false;continue;}
-  const key={'--links':'links','--cache-dir':'cacheDir','--output-dir':'outputDir','--archive-url':'archiveUrl','--max-pages':'maxPages','--limit':'limit','--browser-channel':'browserChannel','--parser':'parser','--python':'python','--download-timeout-ms':'downloadTimeoutMs','--retries':'downloadRetries'}[arg];
+  const key={'--rebuild-recent':'rebuildRecent','--links':'links','--cache-dir':'cacheDir','--output-dir':'outputDir','--archive-url':'archiveUrl','--max-pages':'maxPages','--limit':'limit','--browser-channel':'browserChannel','--parser':'parser','--python':'python','--download-timeout-ms':'downloadTimeoutMs','--retries':'downloadRetries'}[arg];
   if(!key||!args[i+1])throw Error('Unknown or incomplete option: '+arg);
-  const value=args[++i];options[key]=['maxPages','limit','downloadTimeoutMs','downloadRetries'].includes(key)?Number(value):value;
+  const value=args[++i];options[key]=['rebuildRecent','maxPages','limit','downloadTimeoutMs','downloadRetries'].includes(key)?Number(value):value;
  }
+ if(options.rebuildRecent!==undefined&&(!Number.isSafeInteger(options.rebuildRecent)||options.rebuildRecent<1))throw Error('--rebuild-recent must be a positive integer');
+ if(options.rebuild&&options.rebuildRecent)throw Error('Use either --rebuild or --rebuild-recent, not both');
  if(!['swift','python'].includes(options.parser))throw Error('--parser must be swift or python');
  for(const key of ['limit','maxPages','downloadTimeoutMs'])if(!(options[key]>0)||(!Number.isInteger(options[key])&&options[key]!==Infinity))throw Error(key+' must be a positive integer');
  if(!Number.isInteger(options.downloadRetries)||options.downloadRetries<0)throw Error('retries must be a nonnegative integer');

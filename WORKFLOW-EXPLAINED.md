@@ -151,6 +151,8 @@ Most shell steps start in `indexer`. The public Git-push step explicitly switche
 
 Browser update: the current workflow checks the preinstalled Google Chrome executable instead of installing Playwright Chromium, and both indexing commands explicitly pass `--browser-channel chrome --headed`. Headed Chrome succeeded locally where headless mode received HTTP 403; access from GitHub's network still needs to be verified in a workflow run.
 
+Recent-refresh update: the manual workflow adds a numeric `rebuild_recent` input, default `0`. It is passed via the `REBUILD_RECENT` environment variable. The shell builds an `args` array starting with the browser options, appends `--rebuild` when requested, appends `--rebuild-recent "$REBUILD_RECENT"` when nonzero, and invokes `npm run index:archive -- "${args[@]}"`. Quoted array expansion keeps each argument separate. The CLI rejects using both rebuild modes together. Recent refresh selects the newest N dated unique weekly PDFs while preserving ordinary incremental behavior for the rest.
+
 The current workflow also adds `if: steps.index.outcome == 'success' || (steps.index.outcome == 'failure' && hashFiles('indexer/output/manifest.json') != '')` to verification. This runs verification after successful indexing, or after failed indexing that nevertheless produced a manifest. Fatal errors before output generation skip verification, avoiding a secondary missing-file error. `hashFiles` uses the workspace-relative path, including the `indexer/` checkout directory. The line numbers below refer to the original annotated version.
 
 | Line | YAML / shell source | Explanation |

@@ -15,7 +15,9 @@ export function runCommand(program,args,{cwd,env=process.env,capture=false,allow
  return {code,stdout:result.stdout||'',stderr:result.stderr||''};
 }
 
-export async function updateLocal({root=ROOT,siteDir=SITE_DIR,rebuild=false,browserChannel='chrome',headed=true,parser='swift',python,run=runCommand,log=console.log}={}){
+export async function updateLocal({root=ROOT,siteDir=SITE_DIR,rebuild=false,rebuildRecent=0,browserChannel='chrome',headed=true,parser='swift',python,run=runCommand,log=console.log}={}){
+ if(!Number.isSafeInteger(rebuildRecent)||rebuildRecent<0)throw Error('--rebuild-recent must be a nonnegative integer');
+ if(rebuild&&rebuildRecent)throw Error('Use either --rebuild or --rebuild-recent, not both');
  if(!['swift','python'].includes(parser))throw Error('--parser must be swift or python');
  root=await fs.realpath(root);siteDir=await fs.realpath(siteDir);
  if(root===siteDir)throw Error('The indexing and public website checkouts must be different repositories.');
@@ -94,6 +96,7 @@ export async function updateLocal({root=ROOT,siteDir=SITE_DIR,rebuild=false,brow
   if(parser!=='swift')args.push('--parser',parser);
   if(python)args.push('--python',python);
   if(rebuild)args.push('--rebuild');
+  if(rebuildRecent)args.push('--rebuild-recent',String(rebuildRecent));
   const indexed=run('npm',args,{cwd:root,env,allowFailure:true});
   log('Verifying generated indexes');npm(['run','verify:indexes']);
   save(indexer,'Update newspaper issue cache [skip ci]');
@@ -117,17 +120,19 @@ export function parseOptions(args){
   if(arg==='--help'){options.help=true;continue;}
   if(arg==='--rebuild'){options.rebuild=true;continue;}
   if(arg==='--headed'||arg==='--headless'){options.headed=arg==='--headed';continue;}
-  const key={'--site-dir':'siteDir','--browser-channel':'browserChannel','--parser':'parser','--python':'python'}[arg];
+  const key={'--rebuild-recent':'rebuildRecent','--site-dir':'siteDir','--browser-channel':'browserChannel','--parser':'parser','--python':'python'}[arg];
   if(!key||args[i+1]===undefined||args[i+1].startsWith('--'))throw Error('Unknown or incomplete option: '+arg);
-  options[key]=args[++i];
+  options[key]=key==='rebuildRecent'?Number(args[++i]):args[++i];
  }
+ if(options.rebuildRecent!==undefined&&(!Number.isSafeInteger(options.rebuildRecent)||options.rebuildRecent<1))throw Error('--rebuild-recent must be a positive integer');
+ if(options.rebuild&&options.rebuildRecent)throw Error('Use either --rebuild or --rebuild-recent, not both');
  if(options.parser&&!['swift','python'].includes(options.parser))throw Error('--parser must be swift or python');
  return options;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const options=parseOptions(process.argv.slice(2));
-  if(options.help)console.log('Usage: npm run update:local -- [--rebuild] [--headless] [--site-dir PATH] [--browser-channel chrome] [--parser swift|python] [--python PATH]\nUpdates both default branches, indexes and verifies PDFs, commits cache and pushes public indexes. Uses installed Chrome in headed mode by default; pass --browser-channel "" to use Playwright Chromium. Requires existing Git push credentials and clean tracked working files. Swift (default) requires macOS; --parser python requires requirements-python.txt.');
+  if(options.help)console.log('Usage: npm run update:local -- [--rebuild | --rebuild-recent N] [--headless] [--site-dir PATH] [--browser-channel chrome] [--parser swift|python] [--python PATH]\nUpdates both default branches, indexes and verifies PDFs, commits cache and pushes public indexes. Uses installed Chrome in headed mode by default; pass --browser-channel "" to use Playwright Chromium. Requires existing Git push credentials and clean tracked working files. Swift (default) requires macOS; --parser python requires requirements-python.txt.');
   else{
    if((options.parser||'swift')==='swift'&&process.platform!=='darwin')throw Error('Swift indexing requires macOS. Use --parser python with requirements-python.txt installed for Linux.');
    await updateLocal(options);

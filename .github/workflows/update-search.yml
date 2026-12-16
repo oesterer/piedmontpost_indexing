@@ -11,6 +11,10 @@ on:
         description: Push validated indexes to the public search repository
         type: boolean
         default: true
+      rebuild_recent:
+        description: Refresh the newest N discovered PDFs (0 disables; leave rebuild unchecked)
+        type: number
+        default: 0
   repository_dispatch:
     types: [external-timer-trigger]        
 #  schedule:
@@ -77,12 +81,16 @@ jobs:
         env:
           PIEDMONT_ARCHIVE_PASSWORD: ${{ secrets.PIEDMONT_ARCHIVE_PASSWORD }}
           REBUILD: ${{ inputs.rebuild == true }}
+          REBUILD_RECENT: ${{ inputs.rebuild_recent || 0 }}
         run: |
+          args=(--browser-channel chrome --headed)
           if [ "$REBUILD" = true ]; then
-            npm run index:archive -- --browser-channel chrome --headed --rebuild
-          else
-            npm run index:archive -- --browser-channel chrome --headed
+            args+=(--rebuild)
           fi
+          if [ "$REBUILD_RECENT" != 0 ]; then
+            args+=(--rebuild-recent "$REBUILD_RECENT")
+          fi
+          npm run index:archive -- "${args[@]}"
       - name: Verify generated indexes
         id: verify
         # A fatal discovery/parser error can occur before any output is written.
